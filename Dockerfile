@@ -20,6 +20,6 @@ COPY --chown=appuser:appuser config.py llm.py costar.py ingestion.py azure_store
 COPY --chown=appuser:appuser data ./data
 COPY --from=web --chown=appuser:appuser /web/dist ./frontend/dist
 USER appuser
-EXPOSE 80
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:80/health', timeout=4).status==200 else 1)"
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "80", "--proxy-headers"]
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4).status==200 else 1)"
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers"]

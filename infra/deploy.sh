@@ -44,7 +44,7 @@ done
 : "${APP_INSIGHTS:=appi-ragbench}"
 : "${ACA_ENV:=cae-ragbench}"
 : "${ACA_APP:=ca-ragbench-api}"
-: "${TARGET_PORT:=80}"                 # bootstrap image listens on 80; the app image must too
+: "${TARGET_PORT:=8080}"               # bootstrap image listens on 80; app image runs non-root on 8080
 : "${ACA_MIN_REPLICAS:=2}"
 : "${ACA_MAX_REPLICAS:=50}"
 : "${ACA_HTTP_CONCURRENCY:=100}"
