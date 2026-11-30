@@ -40,6 +40,7 @@ SCHEMA: tuple[EnvVar, ...] = (
     EnvVar("OPENROUTER_MODEL_LLM", "qwen/qwen3.7-flash", help="Provisional until scripts/pick_model.py ranks models"),
     EnvVar("OPENROUTER_MODEL_JUDGE", "qwen/qwen3.7-flash", help="Faithfulness judge"),
     EnvVar("OPENROUTER_MODEL_FALLBACK", "mistralai/mistral-nemo"),
+    EnvVar("LLM_TEMPERATURE", "0", help="Float, or 'omit' for models that only accept the default (e.g. gpt-6.2-astra)"),
     # --- Models ---
     EnvVar("EMBEDDING_MODEL", "BAAI/bge-base-en-v1.5"),
     EnvVar("RERANKER_MODEL", "BAAI/bge-reranker-base"),

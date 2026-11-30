@@ -32,7 +32,9 @@ class LLMClient:
     def complete(self, model: str, messages: list[dict], *, json_mode: bool = False) -> str:
         if not self.api_key:
             raise LLMError("LLM key not configured: set OPENROUTER_API_KEY")
-        payload: dict = {"model": model, "messages": messages, "temperature": 0}
+        payload: dict = {"model": model, "messages": messages}
+        if settings.llm_temperature.strip().lower() != "omit":  # some models reject non-default temperature
+            payload["temperature"] = float(settings.llm_temperature)
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
         try:
