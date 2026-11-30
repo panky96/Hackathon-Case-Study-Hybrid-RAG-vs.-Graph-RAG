@@ -257,6 +257,9 @@ if want acr; then
     create acr "$ACR_NAME" az acr create \
       -n "$ACR_NAME" -g "$RESOURCE_GROUP" -l "$LOCATION" --sku "$ACR_SKU"
   fi
+  if (( ! DRY_RUN )); then
+    az acr update -n "$ACR_NAME" -g "$RESOURCE_GROUP" --admin-enabled true >/dev/null
+  fi
 fi
 
 # ---- 7. Container Apps environment + app ------------------------------------
@@ -371,6 +374,11 @@ if want aca; then
     sync_app_config
   else
     ACR_LOGIN="$ACR_NAME.azurecr.io"
+    ACR_USER="" ACR_PASS=""
+    if (( ! DRY_RUN )); then
+      ACR_USER=$(az acr credential show -n "$ACR_NAME" --query username -o tsv)
+      ACR_PASS=$(az acr credential show -n "$ACR_NAME" --query 'passwords[0].value' -o tsv)
+    fi
     SECRET_OPTS=()
     if (( ${#SECRET_ARGS[@]} > 0 )); then
       SECRET_OPTS=(--secrets "${SECRET_ARGS[@]}")
@@ -381,17 +389,10 @@ if want aca; then
       --min-replicas "$ACA_MIN_REPLICAS" --max-replicas "$ACA_MAX_REPLICAS" \
       --scale-rule-name http-concurrency --scale-rule-type http \
       --scale-rule-http-concurrency "$ACA_HTTP_CONCURRENCY" \
-      --system-assigned --registry-server "$ACR_LOGIN" --registry-identity system \
+      --registry-server "$ACR_LOGIN" --registry-username "$ACR_USER" --registry-password "$ACR_PASS" \
       --env-vars "${ENV_ARGS[@]}" "${SECRET_OPTS[@]}"
 
-    # Let the app pull images from ACR without admin credentials.
     if (( ! DRY_RUN )); then
-      PRINCIPAL_ID=$(az containerapp show -n "$ACA_APP" -g "$RESOURCE_GROUP" \
-        --query identity.principalId -o tsv)
-      ACR_ID=$(az acr show -n "$ACR_NAME" -g "$RESOURCE_GROUP" --query id -o tsv)
-      az role assignment create --assignee-object-id "$PRINCIPAL_ID" \
-        --assignee-principal-type ServicePrincipal --role AcrPull --scope "$ACR_ID" >/dev/null
-      say "ROLE" "AcrPull granted to $ACA_APP"
       FQDN=$(az containerapp show -n "$ACA_APP" -g "$RESOURCE_GROUP" \
         --query properties.configuration.ingress.fqdn -o tsv)
       say "URL" "https://$FQDN"
