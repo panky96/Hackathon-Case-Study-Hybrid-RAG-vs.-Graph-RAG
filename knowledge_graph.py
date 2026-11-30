@@ -33,8 +33,9 @@ ALIASES: dict[str, str] = {
 }
 
 TRIPLE_PROMPT = (
-    "Extract knowledge triples from the text below. Return ONLY a JSON array of objects with keys "
-    '"head", "relation", "tail". Use short noun phrases for head and tail and an UPPER_SNAKE relation.\n\n'
+    "Extract knowledge triples from the text below. Return ONLY a JSON object of the form "
+    '{{"triples": [{{"head": ..., "relation": ..., "tail": ...}}]}}. Use short noun phrases for head and tail '
+    "and an UPPER_SNAKE relation.\n\n"
     "Text [Source: {source_id}]:\n{text}"
 )
 
