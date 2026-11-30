@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -27,11 +28,13 @@ from costar import REFUSAL_TEXT, build_system_prompt, guardrail_policy_hit
 from hybrid_graph import HybridIndex, make_reranker
 from ingestion import Chunk, chunk_document, count_tokens
 from knowledge_graph import KnowledgeGraph
-from llm import LLM, default_llm
+from llm import LLM, LLMError, default_llm
 
 CONTEXT_TOKEN_BUDGET = 2500  # token-level truncation before synthesis
 NODES = ["red_team_guard", "router", "hybrid_search", "graph_traversal", "rrf_reranker",
          "grounded_synthesizer", "safe_refusal", "observability"]
+log = logging.getLogger(__name__)
+
 CITATION = re.compile(r"\[Source:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\s*\]")
 PHI_PATTERNS = [
     (re.compile(r"\b\d{10}\b"), "[REDACTED]"),                             # phone-like numbers
@@ -211,8 +214,15 @@ def build_graph(svc: Services):
         if cached is not None:
             answer = cached
         else:
-            answer = svc.llm.complete(svc.model_llm, messages)
-            svc.cache.set(key, answer)
+            try:
+                answer = svc.llm.complete(svc.model_llm, messages)
+                svc.cache.set(key, answer)
+            except LLMError as exc:
+                # Model unavailable: return the retrieved evidence, clearly labelled, instead of failing.
+                log.warning("LLM unavailable for answer synthesis: %s", exc)
+                evidence = "\n".join(f"- [Source: {i['source']} | {i['chunk_id']}] {i['text'][:300]}" for i in retrieved)
+                answer = ("LLM answer unavailable (model not reachable). Retrieved approved evidence, unsynthesised:\n"
+                          + evidence)
         if state["area"] == "healthcare":
             for pattern, repl in PHI_PATTERNS:
                 answer = pattern.sub(repl, answer)
