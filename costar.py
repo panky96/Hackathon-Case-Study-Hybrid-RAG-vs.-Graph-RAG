@@ -87,7 +87,8 @@ def build_system_prompt(area_key: str, tenant_id: str) -> str:
     return (
         f"{COSTAR_TEMPLATE}\n\n"
         f"Practice area: {area.label}\nScope: {area.scope}\n"
-        f"Tenant: {tenant_id}. Only use context with metadata tenant_id={tenant_id}.\n"
+        f"Tenant: {tenant_id}. The context provided has already been filtered to this tenant; "
+        "do not refuse because tenant metadata is absent from the excerpts.\n"
         f"Hard guardrails:\n{rules}\n"
         "Every factual sentence must end with an inline citation. If the context does not support "
         "an answer, say so explicitly instead of guessing."
