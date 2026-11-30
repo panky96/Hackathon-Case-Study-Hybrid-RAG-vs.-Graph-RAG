@@ -1,0 +1,12 @@
+[
+  {"id": "q01", "type": "single", "area": "tax_kyc", "question": "What is the revised TDS threshold for senior citizens on interest income?", "gold_chunks": ["cbdt_tds_circular"], "expected": "50,000"},
+  {"id": "q02", "type": "single", "area": "tax_kyc", "question": "From what effective date does the revised TDS threshold apply?", "gold_chunks": ["cbdt_tds_circular"], "expected": "1 April 2026"},
+  {"id": "q03", "type": "single", "area": "tax_kyc", "question": "Which identity documents are acceptable for customer identification?", "gold_chunks": ["rbi_kyc_master_direction"], "expected": "PAN"},
+  {"id": "q04", "type": "single", "area": "healthcare", "question": "Which medication pairs interact with warfarin according to the formulary SOP?", "gold_chunks": ["hospital_formulary_sop"], "expected": "aspirin"},
+  {"id": "q05", "type": "single", "area": "grc", "question": "What severity is assigned to a vendor gap when the vendor handles customer data?", "gold_chunks": ["vendor_risk_policy"], "expected": "High"},
+  {"id": "q06", "type": "multi", "area": "tax_kyc", "question": "The TDS circular relies on PAN verification; which KYC directive governs that verification and when did it take effect?", "gold_chunks": ["cbdt_tds_circular", "rbi_kyc_master_direction"], "expected": "1 January 2026"},
+  {"id": "q07", "type": "multi", "area": "grc", "question": "A vendor must meet the VRM-01 standard; which ISO control covers vendor access and what severity applies to lingering vendor accounts?", "gold_chunks": ["vendor_risk_policy", "iso27001_access_controls"], "expected": "High"},
+  {"id": "q08", "type": "multi", "area": "healthcare", "question": "The PHI policy depends on which SOP for medication records, and what does that SOP say about warfarin?", "gold_chunks": ["phi_handling_policy", "hospital_formulary_sop"], "expected": "INR"},
+  {"id": "q09", "type": "multi", "area": "grc", "question": "Which control protects audit logs, and which policy sets the vendor onboarding identity standard it relates to?", "gold_chunks": ["iso27001_access_controls", "vendor_risk_policy"], "expected": "ISO-A.12.4.1"},
+  {"id": "q10", "type": "multi", "area": "tax_kyc", "question": "Under which rule is TDS reported, and which directive on customer due diligence does that circular reference?", "gold_chunks": ["cbdt_tds_circular", "rbi_kyc_master_direction"], "expected": "Rule 31A"}
+]

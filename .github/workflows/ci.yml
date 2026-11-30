@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, "feature/**"]
+  workflow_call:   # lets deploy.yml require a green CI run before it ships
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Lint
+        run: ruff check .
+      - name: Unit tests
+        run: pytest -q tests
+      - name: Config drift (.env.example must list every schema variable)
+        run: |
+          python - <<'PY'
+          import re, config
+          keys = {v.name for v in config.SCHEMA}
+          example = set(re.findall(r"^([A-Z_]+)=", open(".env.example").read(), re.M))
+          missing = keys - example
+          assert not missing, f"missing from .env.example: {sorted(missing)}"
+          print("config drift check passed")
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend build
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Block committed OpenRouter keys and Azure connection strings
+        run: |
+          if git grep -nE "sk-or-v1-[0-9a-f]{20,}|AccountKey=[A-Za-z0-9+/=]{20,}" -- ':!*.md' ; then
+            echo "Secret-like value found in tracked files"; exit 1
+          fi
+          echo "no secret-like values in tracked files"

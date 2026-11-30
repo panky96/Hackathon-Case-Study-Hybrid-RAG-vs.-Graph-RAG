@@ -1,0 +1,16 @@
+# Decisions Log
+
+Format: date | phase | decision | alternatives | why | impact
+
+- 2026-11-30 | Phase 0 | Project repo is nested inside the parent `Projects` repo; own git repo on `feature/app-build` with origin set to the benchmark repo. | Branch in parent repo | The parent repo points at a different GitHub project; deploy triggers must come from the benchmark repo only. | Parent repo shows the folder as nested; its .gitignore is unchanged.
+- 2026-11-30 | Phase 0 | `.env` holds all variables; blank Azure secrets; `.env.example` committed with blank secrets. | Key Vault only | Developer loop needs local values; the repo is public. | Secrets must never be committed; a CI secret scan enforces this.
+- 2026-11-30 | Phase 0 | Every variable has a default in `config.py`; Container App env vars are seeded from it and never overwritten on later deploys. | Bicep-only config | Lets you change any value in Azure without a rebuild. | `infra/deploy.sh` must not overwrite env vars on existing apps.
+- 2026-11-30 | Phase 0 | Cache TTL is 2 hours (7200 s) for Redis entries. | 1 hour | Per user instruction. | Stale answers can live up to 2 h after a document update; ingest clears nothing yet (follow-up).
+- 2026-11-30 | Phase 0 | Azure resources are created by an idempotent script (`infra/deploy.sh`), selected by subscription name. | Manual portal setup | Repeatable and safe to rerun. | First CI run creates billable resources.
+- 2026-11-30 | Phase 2 | Hybrid RAG fuses dense and BM25 ranks with RRF (`rrf_k` default 60). Metadata filters run before ranking. | Score-weighted fusion | RRF needs no score calibration. Tenant filters before ranking so RBAC cannot be bypassed by ranking. | Cross-tenant chunks never reach the reranker.
+- 2026-11-30 | Phase 2 | Graph RAG extracts triples per chunk with the LLM and canonicalises entities (aliases map acronyms). Traversal is BFS over the undirected view, bounded by `max_hops`. | Gremlin graph DB | NoSQL adjacency lists keep one Cosmos account and simple partitioning. | Graph snapshot is a JSON document in Blob.
+- 2026-11-30 | Phase 2 | Red-team guard: regex rules first, LLM classifier second. Practice-area policy checks run before both. | LLM-only classifier | Rules are free and deterministic; the classifier covers paraphrases. | Rule patterns need periodic review.
+- 2026-11-30 | Phase 2 | Embeddings: BGE `bge-base-en-v1.5` when sentence-transformers loads, otherwise an offline hash embedder. | BGE only | The container may start offline; the fallback keeps the service up. | Traces record which embedder ran. Fallback quality is lower; disclose in KPIs.
+- 2026-11-30 | Phase 3 | UI is React + Vite + Tailwind in a light enterprise theme; responsive from 360 px upward; a bottom nav on phones and a top bar on desktop. | Plain JS | Requested by user. | Node 22 needed for frontend builds.
+- 2026-11-30 | Phase 3 | Graph view places nodes on a sphere (Fibonacci lattice), then lets the 3D force layout run. | Pure force layout | Matches the spec's spherical layout. | Node positions are fixed on load.
+- 2026-11-30 | Phase 4 | CI deploys on push to `main` only; `provision` and `build-and-roll-out` jobs share the `production` environment. | Deploy on every branch | Spec and user require a single deployment branch. | Add a required reviewer on the `production` environment to gate billable runs.

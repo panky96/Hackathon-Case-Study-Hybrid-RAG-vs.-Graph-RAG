@@ -1,0 +1,120 @@
+name: Deploy
+
+# Runs on every push to main (and on manual dispatch). Feature branches never deploy.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "obsidian_vault/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # OIDC login to Azure, no stored passwords
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AZURE_SUBSCRIPTION_NAME: ${{ vars.AZURE_SUBSCRIPTION_NAME || 'PRODUCTION_Central_1777433995267' }}
+  RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP || 'rg-rag-benchmark' }}
+  LOCATION: ${{ vars.LOCATION || 'eastus' }}
+
+jobs:
+  # Gate: lint, unit tests, config drift, secret scan and frontend build must pass first.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  provision:
+    name: Ensure Azure resources exist
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Run idempotent deploy script (creates only what is missing)
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          RERANK_ENABLED: ${{ vars.RERANK_ENABLED || 'false' }}
+        run: |
+          chmod +x infra/deploy.sh
+          ./infra/deploy.sh
+
+  build-and-roll-out:
+    name: Build image and roll out
+    needs: provision
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Resolve resource names
+        id: names
+        run: |
+          SUFFIX=$(printf '%s' "$(az account show --query id -o tsv)" | md5sum | cut -c1-6)
+          echo "acr=acragbench${SUFFIX}" >> "$GITHUB_OUTPUT"
+          echo "app=ca-ragbench-api" >> "$GITHUB_OUTPUT"
+      - name: Build image in ACR (no local Docker needed)
+        run: |
+          az acr build --registry "${{ steps.names.outputs.acr }}" \
+            --image "rag-benchmark:${{ github.sha }}" --file Dockerfile .
+      - name: Record current image (rollback target)
+        id: prev
+        run: |
+          IMG=$(az containerapp show -g "$RESOURCE_GROUP" -n "${{ steps.names.outputs.app }}" \
+            --query "properties.template.containers[0].image" -o tsv)
+          echo "image=$IMG" >> "$GITHUB_OUTPUT"
+          echo "rollback target: ${IMG:-<none>}"
+      - name: Roll out new revision (env vars are NOT changed here)
+        run: |
+          az containerapp update -g "$RESOURCE_GROUP" -n "${{ steps.names.outputs.app }}" \
+            --image "${{ steps.names.outputs.acr }}.azurecr.io/rag-benchmark:${{ github.sha }}"
+      - name: Wait for the new revision to report Healthy
+        id: revision
+        run: |
+          APP="${{ steps.names.outputs.app }}"
+          REV=$(az containerapp show -g "$RESOURCE_GROUP" -n "$APP" \
+            --query properties.latestRevisionName -o tsv)
+          for i in $(seq 1 40); do
+            STATE=$(az containerapp revision show -g "$RESOURCE_GROUP" -n "$APP" --revision "$REV" \
+              --query properties.healthState -o tsv 2>/dev/null || true)
+            if [ "$STATE" = "Healthy" ]; then echo "revision $REV is Healthy"; exit 0; fi
+            sleep 15
+          done
+          echo "revision $REV not Healthy after 10 min (last state: ${STATE:-unknown})"
+          exit 1
+      - name: Smoke test /health
+        id: smoke
+        run: |
+          FQDN=$(az containerapp show -g "$RESOURCE_GROUP" -n "${{ steps.names.outputs.app }}" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          for i in $(seq 1 20); do
+            if curl -fsS "https://$FQDN/health" >/dev/null; then echo "healthy"; exit 0; fi
+            sleep 15
+          done
+          echo "/health did not return 200"
+          exit 1
+      - name: Roll back to the previous image
+        if: failure() && (steps.revision.outcome == 'failure' || steps.smoke.outcome == 'failure')
+        run: |
+          PREV="${{ steps.prev.outputs.image }}"
+          if [ -z "$PREV" ] || [[ "$PREV" == *containerapps-helloworld* ]]; then
+            echo "no app image to roll back to (first deploy?). Fix forward or delete the app."
+            exit 1
+          fi
+          echo "rolling back to $PREV"
+          az containerapp update -g "$RESOURCE_GROUP" -n "${{ steps.names.outputs.app }}" --image "$PREV"

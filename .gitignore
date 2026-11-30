@@ -1,0 +1,22 @@
+# Secrets: never commit real values (repo is public)
+.env
+.env.*
+!.env.example
+
+# Tooling / caches
+graphify-out/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+frontend/dist/
+
+# Local data & models
+data/local_store/
+*.bin
+*.safetensors
+
+# Obsidian per-user workspace state
+obsidian_vault/.obsidian/workspace*.json
