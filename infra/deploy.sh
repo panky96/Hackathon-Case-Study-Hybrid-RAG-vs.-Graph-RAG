@@ -52,7 +52,8 @@ done
 : "${ACR_SKU:=Basic}"
 : "${REDIS_SKU:=Basic}"
 : "${REDIS_VM_SIZE:=c0}"
-: "${COSMOS_MAX_RU:=4000}"             # autoscale ceiling for the database
+: "${COSMOS_MAX_RU:=4000}"             # autoscale ceiling for the chunks container (vector index)
+: "${COSMOS_MAX_RU_AUX:=1000}"         # autoscale ceiling for graph and traces containers
 
 # ---- Helpers ----------------------------------------------------------------
 say()  { printf '  %-14s %s\n' "[$1]" "$2"; }
@@ -188,9 +189,9 @@ if want cosmos; then
   if exists az cosmosdb sql database show -a "$COSMOS_ACCOUNT" -g "$RESOURCE_GROUP" -n "$COSMOS_DATABASE"; then
     say "EXISTS" "database $COSMOS_DATABASE"
   else
+    # No database-level throughput: vector indexing needs dedicated container throughput.
     create database "$COSMOS_DATABASE" az cosmosdb sql database create \
-      -a "$COSMOS_ACCOUNT" -g "$RESOURCE_GROUP" -n "$COSMOS_DATABASE" \
-      --max-throughput "$COSMOS_MAX_RU"
+      -a "$COSMOS_ACCOUNT" -g "$RESOURCE_GROUP" -n "$COSMOS_DATABASE"
   fi
 
   cosmos_container() { # NAME [extra az args...]
@@ -207,9 +208,9 @@ if want cosmos; then
   }
   cosmos_container "$COSMOS_CONTAINER_CHUNKS" \
     --vector-embeddings "@$ROOT/infra/cosmos/vector-embedding-policy.json" \
-    --idx "@$ROOT/infra/cosmos/indexing-policy.json"
-  cosmos_container "$COSMOS_CONTAINER_GRAPH"
-  cosmos_container "$COSMOS_CONTAINER_TRACES"
+    --idx "@$ROOT/infra/cosmos/indexing-policy.json" --max-throughput "$COSMOS_MAX_RU"
+  cosmos_container "$COSMOS_CONTAINER_GRAPH" --max-throughput "$COSMOS_MAX_RU_AUX"
+  cosmos_container "$COSMOS_CONTAINER_TRACES" --max-throughput "$COSMOS_MAX_RU_AUX"
 fi
 
 # ---- 4. Redis ---------------------------------------------------------------
@@ -220,7 +221,7 @@ if want redis; then
   else
     create redis "$REDIS_NAME" az redis create \
       -n "$REDIS_NAME" -g "$RESOURCE_GROUP" -l "$LOCATION" \
-      --sku "$REDIS_SKU" --vm-size "$REDIS_VM_SIZE" --minimum-tls-version 1.2 --no-wait
+      --sku "$REDIS_SKU" --vm-size "$REDIS_VM_SIZE" --minimum-tls-version 1.2
   fi
   if (( ! DRY_RUN )); then
     wait_succeeded "redis $REDIS_NAME" az redis show -n "$REDIS_NAME" -g "$RESOURCE_GROUP" \

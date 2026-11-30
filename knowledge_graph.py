@@ -7,6 +7,7 @@ one node. Bi-directional pointers link nodes to chunks and edges to their source
 
 from __future__ import annotations
 
+import logging
 import re
 
 import networkx as nx
@@ -14,6 +15,8 @@ import networkx as nx
 from config import settings
 from ingestion import Chunk
 from llm import LLM, LLMError, parse_json
+
+log = logging.getLogger(__name__)
 
 # Alias table: acronym or synonym -> canonical label. Extend per corpus in config-managed data.
 ALIASES: dict[str, str] = {
@@ -47,11 +50,15 @@ def node_id(label: str) -> str:
 
 
 def extract_triples(chunk: Chunk, llm: LLM, model: str) -> list[dict]:
-    raw = llm.complete(
-        model,
-        [{"role": "user", "content": TRIPLE_PROMPT.format(source_id=chunk.chunk_id, text=chunk.text)}],
-        json_mode=True,
-    )
+    try:
+        raw = llm.complete(
+            model,
+            [{"role": "user", "content": TRIPLE_PROMPT.format(source_id=chunk.chunk_id, text=chunk.text)}],
+            json_mode=True,
+        )
+    except LLMError as exc:  # model unavailable: keep vector/BM25 retrieval working, skip graph triples
+        log.warning("triple extraction skipped for %s: %s", chunk.chunk_id, exc)
+        return []
     try:
         items = parse_json(raw)
     except (LLMError, ValueError):
